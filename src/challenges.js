@@ -1,0 +1,27 @@
+import {fmt,pct} from './ui.js'
+import {spam} from './supervised.js'
+import {fit} from './engine.js'
+import {argmin,unique} from './base.js'
+const tasks=[
+ ['linear','Predict exam marks','Reduce test MAE below 5 marks.','Try 30 epochs or a direct fit. MAE averages absolute misses.',{epochs:2},(r,f)=>[f.test.mae<5,fmt(f.test.mae)+' marks MAE']],
+ ['knn','Classify apples and bananas','Get at least 90% test accuracy.','Use labelled neighbours from both classes.',{key:'fruit'},(r,f)=>[f.test.accuracy>=.9,pct(f.test.accuracy)+' accuracy']],
+ ['logistic','Separate overlapping groups','Reach 70% accuracy on the test split.','Try more passes. Overlap can make perfect separation impossible.',{key:'mix',epochs:1},(r,f)=>[f.test.accuracy>=.7,pct(f.test.accuracy)+' accuracy']],
+ ['bayes','Spot a spam message','Enter a message with two or more known terms and at least 90% spam probability in Text lab.','Compare “claim cash” with “class notes”. The vocabulary is tiny.',{},(r,f,o)=>{const a=spam(o.message||'');return [a.words.length>=2&&a.p[1]>=.9,pct(a.p[1])+' spam · '+a.words.length+' terms']}],
+ ['knn','Tune the neighbour count','Match the highest test accuracy among K = 1, 3, 5, 7, 9.','Compare small and large neighbourhoods. Use a fresh holdout for a real final evaluation.',{key:'mix',k:1},(r,f)=>{const trials=[1,3,5,7,9];let best=Math.max(...trials.map(k=>fit('knn',{...r.c,k}).frames.at(-1).test.accuracy));return [trials.includes(r.c.k)&&f.test.accuracy>=best,pct(f.test.accuracy)+' vs best '+pct(best)]}],
+ ['linear','Rescue a weak fit','Use gradient descent to achieve training R² above 0.90.','A tiny learning rate makes slow progress. Increase it on standardized inputs.',{rate:.0001},(r,f)=>[r.c.method==='Gradient descent'&&f.train.r2>.9,'R² '+fmt(f.train.r2)]],
+ ['tree','Will we play cricket?','Use two or more levels to reach 85% test accuracy.','A second weather condition may matter. Allow a deeper tree.',{depth:1},(r,f)=>[f.step>=2&&f.test.accuracy>=.85,pct(f.test.accuracy)+' at depth '+f.step]],
+ ['kmeans','Cluster customers','Find three groups with silhouette above 0.5.','Scale spending and visits. Positive silhouette means nearby points often share a group.',{key:'customers',k:2},(r,f)=>[f.model.centers.length===3&&r.silhouette>.5,'Silhouette '+fmt(r.silhouette)]],
+ ['db','Find unusual samples','Label some points as noise while keeping at least two groups.','Reduce ε. Points outside dense regions become noise.',{eps:.6},(r,f)=>{let z=f.model.z,n=z.filter(v=>v===-1).length,k=unique(z.filter(v=>v>=0)).length;return [n>0&&k>=2,n+' noise · '+k+' groups']}],
+ ['poly','Tame an overfit curve','Get test MSE below 0.4 using at most three powers.','A lower degree can keep the signal and miss the noise.',{degree:9},(r,f)=>[r.c.degree<=3&&f.test.loss<.4,'MSE '+fmt(f.test.loss)]],
+ ['ann','Solve XOR','Reach 100% on the four gate rows.','A tanh hidden layer and a batch size of one can separate opposite corners.',{key:'XOR',epochs:100,batch:1},(r,f)=>[f.train.accuracy===1,pct(f.train.accuracy)+' on the truth table']],
+ ['logistic','Improve precision','Reach 90% precision while retaining at least 50% recall.','Move the threshold gradually. A high threshold can reject true positives.',{threshold:.2},(r,f)=>[f.test.precision>=.9&&f.test.recall>=.5,pct(f.test.precision)+' precision · '+pct(f.test.recall)+' recall']],
+ ['gd','Stop oscillation','Finish the valley with loss below 0.1.','The steeper direction limits the step. Try 0.2 for 80 steps.',{surface:'Valley',rate:.3},(r,f)=>[!r.warning&&f.train.loss<.1,'Loss '+fmt(f.train.loss)]],
+ ['q','Learn the maze','Reach the goal along the greedy path.','Train for more episodes so rewards reach earlier cells.',{epochs:2},(r,f)=>[f.model.policy.at(-1)===r.goal,'Greedy path visits '+f.model.policy.length+' cells']],
+ ['kmeans','Find the elbow','Find the strongest bend using the largest drop in successive WCSS improvements.','Inspect the elbow table. This heuristic works best for compact groups.',{k:5},r=>{const a=r.elbow,k=argmin(a.slice(1,-1).map((v,i)=>2*v-a[i]-a[i+2]))+2;return [r.c.k===k,'Your K = '+r.c.k+' · estimated bend at '+k]}],
+ ['cnn','Recognise drawn strokes','Get at least 90% test accuracy distinguishing synthetic horizontal and vertical lines.','Use max pooling. Try more epochs with moderate noise.',{epochs:1},(r,f)=>[f.test.accuracy>=.9,pct(f.test.accuracy)+' accuracy']],
+ ['forest','One tree or many?','Compare at least seven trees to one tree and match or improve test accuracy.','Try sampling more columns per split. Trees can tie.',{key:'xor',trees:3},(r,f)=>[r.c.trees>=7&&f.test.accuracy>=r.baseline.accuracy,pct(f.test.accuracy)+' vs '+pct(r.baseline.accuracy)]],
+ ['pca','Compress the cloud','Keep above 90% variance with only one component.','Choose the first eigenvector. Correlated inputs often point in one direction.',{k:2},(r,f)=>[r.c.k===1&&f.model.retained>.9,pct(f.model.retained)+' retained']],
+ ['rnn','Predict the next signal','Reach a test MSE below 0.01.','Practice the alternating sequence. Consecutive signs reverse.',{epochs:1},(r,f)=>[f.test.loss<.01,'Test MSE '+fmt(f.test.loss)]],
+ ['knn','Put features on equal terms','Use Z-score scaling and reach 75% test accuracy.','Attendance and study hours use different units. Standardization gives each a unit spread.',{key:'pass',scale:'None'},(r,f)=>[r.c.scale==='Z-score'&&f.test.accuracy>=.75,pct(f.test.accuracy)+' · '+r.c.scale]]
+]
+export const challenges=tasks.map(([id,title,goal,hint,start,judge],i)=>({id,title,goal,hint,start,judge,i}))

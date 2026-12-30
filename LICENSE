@@ -1,0 +1,18 @@
+MODELFORGE
+
+Original project files are provided to the project owner for use,
+modification and deployment. The owner can choose an open source licence
+before inviting public contributions. This distribution does not assign
+a public licence to the original code.
+
+Bundled fonts retain their respective copyright and SIL Open Font License
+1.1 terms. See the included notices.
+
+  Inter            assets/inter-OFL.txt
+  Space Grotesk    assets/space-grotesk-OFL.txt
+  DM Mono          assets/dm-mono-OFL.txt
+
+There are no third-party JavaScript runtime packages or externally loaded
+fonts. The optional Python examples refer to scikit-learn and PyTorch.
+Those packages and Python are not included or required to run the site.
+No external training dataset is redistributed.

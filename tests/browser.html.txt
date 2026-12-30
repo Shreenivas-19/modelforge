@@ -1,0 +1,134 @@
+<!doctype html><meta charset="utf-8"><title>MODELFORGE verification</title>
+<style>body{font:14px system-ui;background:#091328;color:white}button,a{color:white;background:#244875;border:none;padding:7px;display:inline-block;cursor:pointer;margin:3px}iframe{border:0}pre{white-space:pre-wrap}</style>
+<a href="./modelforge/">Open full site</a>
+<button id="start">Run checks</button><button id="mobile">Phone</button><button id="wide">Desktop</button><button id="home">Home</button>
+<span id="status">Ready</span><pre></pre><iframe id="site" width="1280" height="860" src="./modelforge/"></iframe>
+<script type="module">
+import {list,url} from './modelforge/src/catalog.js'
+import {challenges} from './modelforge/src/challenges.js'
+const $=s=>document.querySelector(s),fr=$('#site'),w=fr.contentWindow,d=()=>fr.contentDocument,el=s=>d().querySelector(s),els=s=>[...d().querySelectorAll(s)]
+const nap=ms=>new Promise(r=>setTimeout(r,ms))
+const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+let total=0,fails=0,notes=[],lab=''
+function assert(c,t){total++;if(!c){fails++;notes.push(lab+' · '+t);$('pre').textContent=notes.join('\n')}}
+function status(m){$('#status').textContent=m+' · '+total+' checks · '+fails+' errors'}
+async function wait(fn,name,ms=11000){const start=performance.now();while(!fn()){await nap(25);if(performance.now()-start>ms)throw Error('Timed out '+name+' '+el('#statusLab')?.textContent)}}
+function click(s){let q=el(s);if(!q)throw Error('Missing '+s);q.click()}
+async function go(hash,selector){
+ lab=hash;status(lab)
+ w.location.hash=hash;await nap(30);await tick()
+ await wait(()=>el('main')?.dataset.route===hash&&el(selector),hash+' '+selector)
+}
+function overflow(){const b=d().documentElement;assert(b.scrollWidth<=b.clientWidth+2,'overflow '+b.scrollWidth+'/'+b.clientWidth+' '+els('*').filter(e=>e.getBoundingClientRect().right>b.clientWidth+3&&!e.closest('.scroll,pre,dialog')).slice(0,3).map(e=>e.tagName+e.className).join(' '))}
+async function trained(){await wait(()=>el('main')?.dataset.route===w.location.hash&&el('#scores strong')&&el('#statusLab')?.textContent.includes('ms')&&el('#stop').hidden&&el('#caption').textContent,'training',25000);await tick()}
+async function load(h){await go(h,'#run');await trained()}
+function set(s,v,type='input'){el(s).value=v;el(s).dispatchEvent(new w.Event(type,{bubbles:true}))}
+async function upload(s,obj,name){
+ const proto=w.HTMLInputElement.prototype,old=proto.click
+ proto.click=function(){if(this.type!=='file')return old.call(this)
+ let dt=new w.DataTransfer();dt.items.add(new w.File([obj],name));this.files=dt.files;this.dispatchEvent(new w.Event('change'))}
+ try{click(s);await nap(160)}finally{proto.click=old}
+}
+async function download(s){
+ const p=w.HTMLAnchorElement.prototype,old=p.click;let blob
+ p.click=function(){blob=w.fetch(this.href).then(r=>r.text())}
+ try{click(s);return await blob}finally{p.click=old}
+}
+function checkLinks(){for(let a of els('a[href^="#"]'))assert(/^#(home|algorithms|learn|studio|evaluation|progress|preprocess|arena|math|settings|fundamentals|classroom|fit|challenges|main|lab\/[\w-]+|challenge\/\d+)$/.test(a.hash),'bad link '+a.hash)}
+const routes={home:'.hero',algorithms:'#catalog',fundamentals:'#fruitResult',studio:'#sendLab',preprocess:'#apply',evaluation:'#metrics',fit:'#fits',arena:'#compare',challenges:'.grid',classroom:'#full',math:'#answers',progress:'progress',settings:'#restore'}
+async function suite(){
+ total=0;fails=0;notes=[];$('pre').textContent=''
+ w.addEventListener('error',e=>assert(false,e.message+' '+e.filename+':'+e.lineno))
+ w.addEventListener('unhandledrejection',e=>assert(false,String(e.reason)))
+ fr.width=1280
+ for(let a of list){
+  try{await load(url(a.id));assert(el('h1').textContent===a.name,'title');overflow()
+   const n=+el('#cursor').max
+   assert(!!el('#scores').innerText,'metrics')
+   if(n){
+    click('#restart');assert(+el('#cursor').value===0,'restart')
+    click('#next');assert(+el('#cursor').value===1,'advance')
+    click('#back');assert(+el('#cursor').value===0,'back')
+    set('#cursor',n)
+   }
+   if(el('#predict')){click('#predict');assert(!!el('#estimate').textContent,'prediction')}
+   if(el('#view3')){click('#view3');click('#view3')}
+   if(a.id==='linear'){
+    set('#bias',5);set('#weight0',2);click('#previewW');await trained()
+    set('#probe0',3);click('#predict');assert(/≈ 11$/.test(el('#estimate').textContent),'manual slope and intercept')
+    click('#tab2');click('#pushRow');await trained();assert(els('#inspect tbody tr').length===65,'add row')
+    click('#remove');await trained();assert(els('#inspect tbody tr').length===64,'delete row')
+   }
+   if(a.id==='cnn'){
+    set('#kernel','Blur','change');click('#slideNext');assert(el('#patchIndex').textContent.startsWith('2 '),'CNN window')
+   }
+   if(a.id==='rnn'){click('#other');click('#estimate');assert(el('#seqResult').innerText.includes('Target'),'recurrent prediction')}
+   if(a.id==='q'){click('[data-cell="1"]');await trained();assert(el('[data-cell="1"]').classList.contains('wall'),'edit grid')}
+   if(a.id==='ann'){click('#signal');assert(el('#signal').disabled,'network trace')}
+   if(a.id==='bayes'){click('#tab1');set('#message','claim free cash');click('#classifyText');assert(el('#words').innerText.includes('Spam'),'message')}
+   for(let tab of els('.tabbar button')){
+    tab.click();assert(el('#inspect').innerText.length>15,'panel '+tab.id)
+    if(tab.textContent==='Quiz'){el('#quiz input').click();set('input[name=calculation]',1);click('#quiz button');assert(el('#feedback').innerText.includes('/ 2'),'quiz')}
+   }
+   click('#tab0')
+   set('#c_seed','53');click('#finish');await trained();assert(+el('#c_seed').value===53,'seed')
+   click('#reset');await trained();assert(+el('#c_seed').value===42&&+el('#cursor').value===0,'reset')
+  }catch(e){assert(false,e.message)}
+ }
+ for(const [page,s] of Object.entries(routes)){
+  try{
+   await go('#'+page,s);assert(el('main').innerText.length>50,'page');checkLinks();overflow()
+   if(page==='home'){click('#sceneNext');assert(el('#sceneLabel').textContent==='Decision boundary','scene');click('#scenePrev');click('#scenePlay')}
+   if(page==='studio'){
+    click('#generate');click('#out');click('#moreNoise')
+    const data=await download('#exportJSON');assert(JSON.parse(data).x.length===41,'studio export')
+    click('#clear');await upload('#loadJson',data,'data.json');assert(els('#dataPreview tbody tr').length===41,'dataset import')
+    await upload('#loadCsv','Hours,Marks\n2,45\n4,62\n5,72\n7,83\n8,91\n9,90\n,65','study.csv')
+    click('#apply');assert(!!el('#notes .success'),'CSV import');click('#sendLab');await nap(90);await trained();assert(el('#statusLab').innerText.includes('Local CSV'),'studio to lab')
+   }
+   if(page==='preprocess'){click('#apply');assert(!!el('#after table'),'preprocessing')}
+   if(page==='fundamentals'){click('#advance');click('#relabel');assert(el('#explain').innerText.includes('Predict a new fruit'),'lesson')}
+   if(page==='arena'){
+    for(let type of ['Classification','Regression','Clustering']){
+     set('#type',type,'change');els('#choices input').forEach(i=>i.checked=true);click('#compare')
+     await wait(()=>el('#leader table'),'arena',20000);assert(els('#arenaCards canvas').length===els('#choices input').length,'panels')
+    }
+   }
+   if(page==='evaluation'){set('#classes',3,'change');assert(els('#matrix input').length===9,'multiclass');set('#threshold',.8);set('#p0',80)}
+   if(page==='classroom'){assert(d().body.classList.contains('classroom'),'projector mode');click('#exitClass');await nap(80)}
+   if(page==='settings'){
+    let file=await download('#backup');click('#wipe');click('#confirm');await upload('#restore',file,'progress.json')
+    assert(JSON.parse(w.localStorage.getItem('mf-v1')).recent.length>0,'restore');set('#mode','light','change');assert(d().body.dataset.mode==='light','light');set('#mode','dark','change')
+   }
+  }catch(e){assert(false,e.message)}
+ }
+ for(let a of challenges){
+  try{await load('#challenge/'+a.i);click('#hint');click('#judge');assert(el('#outcome').textContent.length>10,'challenge result')}catch(e){assert(false,e.message)}
+ }
+ try{
+  await load(url('linear'));click('#restart');click('#play');await nap(750);click('#play');assert(+el('#cursor').value>0,'play')
+  const before=+el('#cursor').value
+  d().body.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))
+  assert(+el('#cursor').value===before+1,'keyboard')
+  click('#files');const file=await download('#export');click('#reset');await trained();click('#files');await upload('#import',file,'run.json');await trained();assert(+el('#cursor').value===JSON.parse(file).i,'run import')
+  const was=el('#fav').classList.contains('chosen');click('#done');click('#fav');assert(el('#fav').classList.contains('chosen')!==was,'favourite')
+  click('#search');set('#find','forest');assert(el('#hits a').innerText.includes('Random Forest'),'search');click('#close')
+  await load(url('cnn'));set('#c_epochs',45);set('#c_n',120);click('#run');click('#stop');assert(el('#statusLab').innerText.includes('Cancelled'),'cancel')
+ }catch(e){assert(false,e.message)}
+ for(let width of [1280,768,390,360]){
+  fr.width=width
+  for(let [page,s] of Object.entries(routes)){
+   try{await go('#'+page,s);await tick();overflow()}catch(e){assert(false,e.message)}
+  }
+  for(let id of ['linear','multi','poly','knn','tree','forest','ann','q','cnn','rnn','adam','kmeans','hier','db','pca']){
+   try{await load(url(id));overflow()}catch(e){assert(false,e.message)}
+  }
+ }
+ fr.width=1280;await go('#home','.hero')
+ status('Complete')
+}
+$('#start').onclick=()=>suite().catch(e=>{assert(false,e.message);status('Interrupted')})
+$('#home').onclick=()=>w.location.hash='#home'
+$('#mobile').onclick=()=>fr.width=390
+$('#wide').onclick=()=>fr.width=1280
+</script>

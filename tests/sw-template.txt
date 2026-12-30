@@ -1,0 +1,18 @@
+const prefix='modelforge:'+self.registration.scope+':',key=prefix+version
+const path=name=>new URL(name,self.registration.scope).href
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const c=await caches.open(key)
+ await c.addAll(files.map(n=>new Request(path(n),{cache:'reload'})))
+})()))
+self.addEventListener('message',e=>{if(e.data==='activate')self.skipWaiting()})
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ for(const k of await caches.keys())if(k!==key&&k.startsWith(prefix))await caches.delete(k)
+ await self.clients.claim()
+})()))
+self.addEventListener('fetch',e=>{
+ const req=e.request
+ if(req.method!=='GET'||!req.url.startsWith(self.registration.scope))return
+ const name=new URL(req.url).pathname.slice(new URL(self.registration.scope).pathname.length)||'index.html'
+ if(!files.includes(name))return
+ e.respondWith((async()=>{const c=await caches.open(key);return await c.match(path(name))||fetch(req)})())
+})
